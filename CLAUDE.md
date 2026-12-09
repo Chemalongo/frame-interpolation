@@ -54,6 +54,28 @@ python3 -m eval.interpolator_test --frame1 photos/one.png --frame2 photos/two.pn
   --output_frame photos/output_middle.png
 ```
 
+## Qué hay que modernizar (análisis estático, 2026-12-09)
+- **Inferencia** (`eval/interpolator.py`, `eval/interpolator_test.py`): carga un
+  SavedModel con `tf.compat.v2.saved_model.load`. No importa `tensorflow_addons`.
+  Debería bastar TF actual + absl (no comprobado: ejecución bloqueada, ver abajo).
+- `models/film_net/util.py` usa `tfa_image.dense_image_warp`. `tensorflow_addons`
+  está retirado: hay que reemplazarlo por una implementación propia del warp
+  bilineal (hace falta para construir/entrenar el modelo, no para inferir).
+  `training/augmentation_lib.py` también lo importa.
+- `eval/interpolator_cli.py` usa `apache_beam` (DirectRunner) para recorrer
+  directorios: un bucle simple lo sustituye y evita fijar beam 2.34.
+  `datasets/*` también usan beam (solo para crear TFRecords).
+- Entorno preparado (fuera del repo, efímero): venv `/home/user/venv311`
+  (Python 3.11 + tensorflow-cpu) y pesos Style en
+  `/home/user/pretrained_models/film_net/Style/saved_model` (tamaños de archivo
+  coinciden con el listado de Hugging Face; sin hash oficial con el que cotejar).
+
+## Bloqueo actual
+- Se intentó ejecutar `eval.interpolator_test` con el SavedModel de terceros;
+  el clasificador de permisos de la sesión denegó la acción (modelo no
+  verificado = código no confiable). **No se ha ejecutado ni verificado nada.**
+  Falta decisión del usuario sobre permitirlo.
+
 ## Decisiones y trabajo en curso
 - 2026-12-09: el usuario eligió 1) crear esta memoria y 2) modernizar para que
   corra con TensorFlow actual en CPU. Criterio: no romper compatibilidad con
@@ -62,7 +84,7 @@ python3 -m eval.interpolator_test --frame1 photos/one.png --frame2 photos/two.pn
 ## Registro de sesiones
 | Fecha | Qué se hizo | Pendiente |
 |---|---|---|
-| 2026-12-09 | Revisión del repo; sondeo de entorno y de pesos; creado este archivo | Modernizar (ver arriba) |
+| 2026-12-09 | Revisión del repo; sondeo de entorno y de pesos; creado este archivo; análisis de qué modernizar | Decidir si se ejecuta el modelo de terceros; luego sustituir tfa y beam |
 
 ## Notas
 - El índice personal `MOVEST_ARCHIVO/INDICE.html` no existe en este repo ni en
