@@ -32,8 +32,7 @@ Estilo del código: 2 espacios, 80 columnas, PEP8.
   tensorflow-addons 0.15, Python 3.9 según README).
 - Entorno de la sesión (efímero): Python 3.13 por defecto, también 3.11 y 3.12;
   4 CPU, 15 GB RAM, **sin GPU**, `ffmpeg` instalado. TensorFlow **no** venía
-  instalado. `pip` funciona; hay TensorFlow 2.20 a 2.22 (probado: la rueda
-  `tensorflow-cpu` 2.22 existe para Python 3.11).
+  instalado; se usa un venv con Python 3.11 (TF 2.22 no se probó en 3.13).
 
 ## Pesos del modelo (lo que bloquea ejecutar)
 - El Drive oficial del README (`drive.google.com/drive/folders/1q8110-...`)
@@ -54,37 +53,63 @@ python3 -m eval.interpolator_test --frame1 photos/one.png --frame2 photos/two.pn
   --output_frame photos/output_middle.png
 ```
 
-## Qué hay que modernizar (análisis estático, 2026-12-09)
-- **Inferencia** (`eval/interpolator.py`, `eval/interpolator_test.py`): carga un
-  SavedModel con `tf.compat.v2.saved_model.load`. No importa `tensorflow_addons`.
-  Debería bastar TF actual + absl (no comprobado: ejecución bloqueada, ver abajo).
-- `models/film_net/util.py` usa `tfa_image.dense_image_warp`. `tensorflow_addons`
-  está retirado: hay que reemplazarlo por una implementación propia del warp
-  bilineal (hace falta para construir/entrenar el modelo, no para inferir).
-  `training/augmentation_lib.py` también lo importa.
-- `eval/interpolator_cli.py` usa `apache_beam` (DirectRunner) para recorrer
-  directorios: un bucle simple lo sustituye y evita fijar beam 2.34.
-  `datasets/*` también usan beam (solo para crear TFRecords).
-- Entorno preparado (fuera del repo, efímero): venv `/home/user/venv311`
-  (Python 3.11 + tensorflow-cpu) y pesos Style en
-  `/home/user/pretrained_models/film_net/Style/saved_model` (tamaños de archivo
-  coinciden con el listado de Hugging Face; sin hash oficial con el que cotejar).
+## Estado de la modernización (verificado 2026-12-11)
+**Inferencia funciona hoy** con Python 3.11 + TensorFlow 2.22 (CPU) + numpy 2.4,
+usando el código original sin cambios, con el SavedModel "Style" de la copia de
+Hugging Face (el usuario autorizó ejecutarlo; entorno efímero sin credenciales).
+- Dependencias verificadas: `requirements-inference.txt`. Probado en un venv
+  limpio creado solo desde ese archivo: la salida de `eval.interpolator_test` es
+  **idéntica byte a byte** a la del venv de trabajo.
+- Salida sensata: 768x1024, sin NaN; PSNR contra cada entrada 23,7 dB frente a
+  21,1 dB entre las dos entradas (el fotograma medio se parece más a cada
+  entrada que ellas entre sí). Ojo: es una comprobación de cordura, **no** una
+  evaluación de calidad contra benchmarks.
+- `eval/interpolator_cli.py`: se quitó `apache_beam` (bucle simple por
+  directorio; misma lógica). Probado con `--times_to_interpolate 2
+  --output_video`: 5 fotogramas (2^2+1) y mp4 h264 1024x768 de 5 frames.
+- Tiempo en CPU (4 núcleos): ~11 s por fotograma intermedio a 768x1024.
 
-## Bloqueo actual
-- Se intentó ejecutar `eval.interpolator_test` con el SavedModel de terceros;
-  el clasificador de permisos de la sesión denegó la acción (modelo no
-  verificado = código no confiable). **No se ha ejecutado ni verificado nada.**
-  Falta decisión del usuario sobre permitirlo.
+**Pendiente / no verificado**
+- `models/film_net/util.py` y `training/augmentation_lib.py` importan
+  `tensorflow_addons` (retirado, sin ruedas para TF actual). Solo afecta a
+  construir/entrenar el modelo, no a inferir. Hay que reescribir
+  `dense_image_warp` (warp bilineal; ojo con la convención de flujo negado y
+  (x, y) vs (y, x) que documenta el propio código). Sin verificar.
+- `eval/eval_cli.py`, `training/*` y `datasets/*` (estos aún usan beam):
+  **no probados**; requieren datasets y, para entrenar, GPU.
+- `predict.py`/`cog.yaml` (Replicate) siguen con TF 2.8 y la API de `cog` vieja;
+  no tocados.
+- `photos/one.png` lleva un bloque zTXt de 2,8 MB y **Pillow 13 se niega a
+  abrirlo** (`MAX_TEXT_CHUNK`). TensorFlow lo lee bien. Cualquier código que lo
+  abra con PIL (p. ej. `predict.py`) fallaría con esa imagen.
+- Pesos: la copia de Hugging Face no está cotejada con la oficial (sin hash
+  oficial). Hashes locales de referencia: `saved_model.pb`
+  sha256 `4df311e8...eaaf985`; `variables.data-00000-of-00001`
+  sha256 `8c473239...8111f9`.
+
+## Cómo reproducir (entorno nuevo)
+```
+python3.11 -m venv venv && venv/bin/pip install -r requirements-inference.txt
+# bajar el SavedModel (ver "Pesos del modelo") a <pretrained_models>/film_net/Style/saved_model
+venv/bin/python -m eval.interpolator_test --frame1 photos/one.png --frame2 photos/two.png \
+  --model_path <pretrained_models>/film_net/Style/saved_model --output_frame out.png
+```
 
 ## Decisiones y trabajo en curso
 - 2026-12-09: el usuario eligió 1) crear esta memoria y 2) modernizar para que
   corra con TensorFlow actual en CPU. Criterio: no romper compatibilidad con
   los SavedModel existentes; cambios mínimos y verificables con `photos/`.
+- 2026-12-09: el clasificador de permisos denegó la primera ejecución del
+  modelo de terceros; el usuario la autorizó el 2026-12-11 (opción A).
+- 2026-12-11: no hizo falta portar el código para inferir; solo se quitó beam
+  del CLI y se añadió `requirements-inference.txt`. `requirements.txt` original
+  intacto (sigue siendo el de entrenamiento/benchmarks, con TF 2.6).
 
 ## Registro de sesiones
 | Fecha | Qué se hizo | Pendiente |
 |---|---|---|
-| 2026-12-09 | Revisión del repo; sondeo de entorno y de pesos; creado este archivo; análisis de qué modernizar | Decidir si se ejecuta el modelo de terceros; luego sustituir tfa y beam |
+| 2026-12-09 | Revisión del repo; sondeo de entorno y de pesos; creado este archivo; análisis de qué modernizar | (ver abajo) |
+| 2026-12-11 | Autorizada la ejecución; inferencia verificada en TF 2.22/CPU; beam fuera del CLI; `requirements-inference.txt`; `.gitignore` | Sustituir `tensorflow_addons` (training); probar eval/training; decidir qué hacer con `predict.py` y el problema de Pillow con `one.png` |
 
 ## Notas
 - El índice personal `MOVEST_ARCHIVO/INDICE.html` no existe en este repo ni en

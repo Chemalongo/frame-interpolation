@@ -1,0 +1,11 @@
+# Verified 2026-12-11: Python 3.11, CPU only, running eval.interpolator_test and
+# eval.interpolator_cli against a SavedModel (FILM "Style"). Inference only:
+# training, dataset creation and benchmarks still need requirements.txt
+# (tensorflow_addons / apache_beam are not required here).
+tensorflow-cpu==2.22.0   # use `tensorflow==2.22.0` instead for NVIDIA GPU
+numpy==2.4.6
+absl-py==2.5.1
+gin-config==0.5.0
+mediapy==1.2.7
+natsort==8.4.0
+tqdm==4.70.1
