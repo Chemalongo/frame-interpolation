@@ -157,5 +157,10 @@ venv/bin/python -m eval.interpolator_test --frame1 photos/one.png --frame2 photo
 | 2026-12-11 (B) | Warp de tfa sustituido por uno propio + `util_test.py`; `gin.tf` -> `gin` en `options.py`; verificado contra la original (diferencia 0.0) y modelo completo con pesos aleatorios | Ver "Pendiente consolidado" |
 
 ## Notas
-- El índice personal `MOVEST_ARCHIVO/INDICE.html` no existe en este repo ni en
-  este entorno; si vive en otro sitio, actualizarlo allí al cerrar sesión.
+- El índice personal es `MOVETS_ARCHIVO/INDICE.html` (la grafía correcta es
+  MOVETS, no MOVEST). Comprobado el 2026-12-11: **no está** en este repo, ni en
+  el disco de la sesión, ni en Google Drive (carpeta `MOVETS` con DOCS, VIDEOS
+  LONGO NOISE, BAILARÍN LUMINOSO, BAILARINA DE LUZ y un zip; ningún
+  `INDICE.html`). Probablemente vive en el ordenador del usuario, al que esta
+  sesión solo accede si el usuario confirma la confianza en la app. Actualizarlo
+  allí al cerrar sesión.
