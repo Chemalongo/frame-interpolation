@@ -14,7 +14,7 @@
 # ==============================================================================
 """Options for the film_net video frame interpolator."""
 
-import gin.tf
+import gin
 
 
 @gin.configurable('film_net')
