@@ -1,2 +1,51 @@
+# Python bytecode
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+*$py.class
+
+# Packaging and build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+venv*/
+
+# Test, coverage and type-check caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.pytype/
+
+# Notebooks and editors
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+
+# Cog (predict.py / cog.yaml) local build state
+.cog/
+
+# Model weights (README: download into <pretrained_models>, outside the repo)
+pretrained_models/
+*.mat
+
+# Inference outputs named in the README and eval/interpolator_cli.py
+photos/output_middle.png
+photos/interpolated.mp4
+interpolated_frames/
+interpolated.mp4
+
+# TensorFlow training artifacts (README: <base_folder>/<label>/...)
+checkpoint
+*.ckpt-*
+*.ckpt.*
+events.out.tfevents.*
