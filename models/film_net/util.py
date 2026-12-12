@@ -17,7 +17,6 @@ from typing import List
 
 from .options import Options
 import tensorflow as tf
-import tensorflow_addons.image as tfa_image
 
 
 def build_image_pyramid(image: tf.Tensor,
@@ -45,6 +44,60 @@ def build_image_pyramid(image: tf.Tensor,
   return pyramid
 
 
+def dense_image_warp(image: tf.Tensor, flow: tf.Tensor) -> tf.Tensor:
+  """Warps an image with a dense flow field, using bilinear interpolation.
+
+  Drop-in replacement for tensorflow_addons.image.dense_image_warp (the package
+  is no longer maintained), with identical semantics: the output pixel at
+  (y, x) is the bilinear lookup of the image at (y - flow[y, x, 0],
+  x - flow[y, x, 1]). Lookups outside the image are clamped to the border, so
+  the border pixels get replicated.
+
+  Args:
+    image: An image with shape BxHxWxC. H and W must be at least 2.
+    flow: A flow with shape BxHxWx2, holding the (dy, dx) offsets. Note the
+      sign and the order: this is the negated, (y, x)-ordered convention of
+      tensorflow_addons, not the one of film_net's `warp` below.
+
+  Returns:
+    The warped image, with shape BxHxWxC.
+  """
+  shape = tf.shape(image)
+  batch, height, width, channels = shape[0], shape[1], shape[2], shape[3]
+
+  # Where each output pixel looks up its value: its own (y, x) minus the flow.
+  grid_y, grid_x = tf.meshgrid(tf.range(height), tf.range(width), indexing='ij')
+  grid = tf.cast(tf.stack([grid_y, grid_x], axis=-1), flow.dtype)
+  query = grid[tf.newaxis] - flow
+
+  def corner_and_weight(coordinate, size):
+    # Top/left integer neighbour, clamped so that it and its successor both lie
+    # inside the image, and the weight of the successor in [0, 1].
+    low = tf.minimum(tf.maximum(0.0, tf.floor(coordinate)),
+                     tf.cast(size - 2, coordinate.dtype))
+    weight = tf.clip_by_value(coordinate - low, 0.0, 1.0)
+    return tf.cast(low, tf.int32), tf.cast(weight, image.dtype)
+
+  y0, weight_y = corner_and_weight(query[..., 0], height)
+  x0, weight_x = corner_and_weight(query[..., 1], width)
+  weight_y = weight_y[..., tf.newaxis]
+  weight_x = weight_x[..., tf.newaxis]
+
+  flat_image = tf.reshape(image, [-1, channels])
+  batch_offset = tf.reshape(tf.range(batch) * height * width, [-1, 1, 1])
+
+  def gather(y, x):
+    return tf.gather(flat_image, batch_offset + y * width + x)
+
+  top_left = gather(y0, x0)
+  top_right = gather(y0, x0 + 1)
+  bottom_left = gather(y0 + 1, x0)
+  bottom_right = gather(y0 + 1, x0 + 1)
+  top = top_left + weight_x * (top_right - top_left)
+  bottom = bottom_left + weight_x * (bottom_right - bottom_left)
+  return top + weight_y * (bottom - top)
+
+
 def warp(image: tf.Tensor, flow: tf.Tensor) -> tf.Tensor:
   """Backward warps the image using the given flow.
 
@@ -63,22 +116,20 @@ def warp(image: tf.Tensor, flow: tf.Tensor) -> tf.Tensor:
   Returns:
     A warped image.
   """
-  # tfa_image.dense_image_warp expects unconventional negated optical flow, so
-  # negate the flow here. Also revert x and y for compatibility with older saved
-  # models trained with custom warp op that stored (x, y) instead of (y, x) flow
+  # dense_image_warp expects unconventional negated optical flow, so negate the
+  # flow here. Also revert x and y for compatibility with older saved models
+  # trained with custom warp op that stored (x, y) instead of (y, x) flow
   # vectors.
   flow = -flow[..., ::-1]
 
-  # Note: we have to wrap tfa_image.dense_image_warp into a Keras Lambda,
-  # because it is not compatible with Keras symbolic tensors and we want to use
-  # this code as part of a Keras model.  Wrapping it into a lambda has the
-  # consequence that tfa_image.dense_image_warp is only called once the tensors
-  # are concrete, e.g. actually contain data. The inner lambda is a workaround
-  # for passing two parameters, e.g you would really want to write:
-  # tf.keras.layers.Lambda(tfa_image.dense_image_warp)(image, flow), but this is
-  # not supported by the Keras Lambda.
+  # Note: dense_image_warp is wrapped into a Keras Lambda so that it is only
+  # called once the tensors are concrete, e.g. actually contain data, which
+  # keeps this code usable as part of a Keras model. The inner lambda is a
+  # workaround for passing two parameters, e.g you would really want to write:
+  # tf.keras.layers.Lambda(dense_image_warp)(image, flow), but this is not
+  # supported by the Keras Lambda.
   warped = tf.keras.layers.Lambda(
-      lambda x: tfa_image.dense_image_warp(*x))((image, flow))
+      lambda x: dense_image_warp(*x))((image, flow))
   return tf.reshape(warped, shape=tf.shape(image))
 
 

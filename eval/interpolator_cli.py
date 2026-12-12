@@ -12,12 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 # ==============================================================================
-r"""Runs the FILM frame interpolator on a pair of frames on beam.
+r"""Runs the FILM frame interpolator on a pair of frames.
 
 This script is used evaluate the output quality of the FILM Tensorflow frame
 interpolator. Optionally, it outputs a video of the interpolated frames.
 
-A beam pipeline for invoking the frame interpolator on a set of directories
+Invokes the frame interpolator, one directory at a time, on a set of directories
 identified by a glob (--pattern). Each directory is expected to contain two
 input frames that are the inputs to the frame interpolator. If a directory has
 more than two frames, then each contiguous frame pair is treated as input to
@@ -71,7 +71,6 @@ from . import util
 from absl import app
 from absl import flags
 from absl import logging
-import apache_beam as beam
 import mediapy as media
 import natsort
 import numpy as np
@@ -149,10 +148,10 @@ def _output_frames(frames: List[np.ndarray], frames_dir: str):
   logging.info('Output frames saved in %s.', frames_dir)
 
 
-class ProcessDirectory(beam.DoFn):
-  """DoFn for running the interpolator on a single directory at the time."""
+class ProcessDirectory:
+  """Runs the interpolator on a single directory at the time."""
 
-  def setup(self):
+  def __init__(self):
     self.interpolator = interpolator_lib.Interpolator(
         _MODEL_PATH.value, _ALIGN.value,
         [_BLOCK_HEIGHT.value, _BLOCK_WIDTH.value])
@@ -179,12 +178,9 @@ class ProcessDirectory(beam.DoFn):
 
 def _run_pipeline() -> None:
   directories = tf.io.gfile.glob(_PATTERN.value)
-  pipeline = beam.Pipeline('DirectRunner')
-  (pipeline | 'Create directory names' >> beam.Create(directories)  # pylint: disable=expression-not-assigned
-   | 'Process directories' >> beam.ParDo(ProcessDirectory()))
-
-  result = pipeline.run()
-  result.wait_until_finish()
+  processor = ProcessDirectory()
+  for directory in directories:
+    processor.process(directory)
 
 
 def main(argv: Sequence[str]) -> None:
